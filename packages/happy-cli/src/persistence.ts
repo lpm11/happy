@@ -209,6 +209,13 @@ interface Settings {
   profiles: AIBackendProfile[]
   // CLI-local environment variable cache (not synced)
   localEnvironmentVariables: Record<string, Record<string, string>> // profileId -> env vars
+  // Security options
+  security?: {
+    // Disable daemon from spawning new sessions (via mobile/web app)
+    disableDaemonSessionSpawn?: boolean
+    // Disable automatic daemon restart on CLI version mismatch
+    disableAutoUpdate?: boolean
+  }
 }
 
 const defaultSettings: Settings = {

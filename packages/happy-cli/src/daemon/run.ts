@@ -219,6 +219,16 @@ export async function startDaemon(): Promise<void> {
     const spawnSession = async (options: SpawnSessionOptions): Promise<SpawnSessionResult> => {
       logger.debugLargeJson('[DAEMON RUN] Spawning session', options);
 
+      // Check if daemon session spawning is disabled
+      const settings = await readSettings();
+      if (settings.security?.disableDaemonSessionSpawn) {
+        logger.debug('[DAEMON RUN] Daemon session spawning is disabled by security settings');
+        return {
+          type: 'error',
+          errorMessage: 'Daemon session spawning is disabled by security settings. To enable, set security.disableDaemonSessionSpawn to false in ~/.happy/settings.json'
+        };
+      }
+
       const { directory, sessionId, machineId, approvedNewDirectoryCreation = true } = options;
       let directoryCreated = false;
 
@@ -721,31 +731,44 @@ export async function startDaemon(): Promise<void> {
       // If version on disk is different from the one in package.json - we need to restart
       // BIG if - does this get updated from underneath us on npm upgrade?
       const projectVersion = JSON.parse(readFileSync(join(projectPath(), 'package.json'), 'utf-8')).version;
-      if (projectVersion !== configuration.currentCliVersion) {
-        logger.debug('[DAEMON RUN] Daemon is outdated, triggering self-restart with latest version, clearing heartbeat interval');
 
-        clearInterval(restartOnStaleVersionAndHeartbeat);
+      // Import version utilities
+      const { compareVersionsIgnoringSuffix } = await import('@/utils/version');
 
-        // Spawn new daemon through the CLI
-        // We do not need to clean ourselves up - we will be killed by
-        // the CLI start command.
-        // 1. It will first check if daemon is running (yes in this case)
-        // 2. If the version is stale (it will read daemon.state.json file and check startedWithCliVersion) & compare it to its own version
-        // 3. Next it will start a new daemon with the latest version with daemon-sync :D
-        // Done!
-        try {
-          spawnHappyCLI(['daemon', 'start'], {
-            detached: true,
-            stdio: 'ignore'
-          });
-        } catch (error) {
-          logger.debug('[DAEMON RUN] Failed to spawn new daemon, this is quite likely to happen during integration tests as we are cleaning out dist/ directory', error);
+      // Compare versions ignoring custom suffixes
+      if (!compareVersionsIgnoringSuffix(projectVersion, configuration.currentCliVersion)) {
+        // Check if auto-update is disabled
+        const settings = await readSettings();
+        if (settings.security?.disableAutoUpdate) {
+          logger.warn('[DAEMON RUN] Daemon version mismatch detected, but auto-update is disabled by security settings');
+          logger.warn(`[DAEMON RUN] Current version: ${configuration.currentCliVersion}, Project version: ${projectVersion}`);
+          // Skip auto-update but continue running
+        } else {
+          logger.debug('[DAEMON RUN] Daemon is outdated, triggering self-restart with latest version, clearing heartbeat interval');
+
+          clearInterval(restartOnStaleVersionAndHeartbeat);
+
+          // Spawn new daemon through the CLI
+          // We do not need to clean ourselves up - we will be killed by
+          // the CLI start command.
+          // 1. It will first check if daemon is running (yes in this case)
+          // 2. If the version is stale (it will read daemon.state.json file and check startedWithCliVersion) & compare it to its own version
+          // 3. Next it will start a new daemon with the latest version with daemon-sync :D
+          // Done!
+          try {
+            spawnHappyCLI(['daemon', 'start'], {
+              detached: true,
+              stdio: 'ignore'
+            });
+          } catch (error) {
+            logger.debug('[DAEMON RUN] Failed to spawn new daemon, this is quite likely to happen during integration tests as we are cleaning out dist/ directory', error);
+          }
+
+          // So we can just hang forever
+          logger.debug('[DAEMON RUN] Hanging for a bit - waiting for CLI to kill us because we are running outdated version of the code');
+          await new Promise(resolve => setTimeout(resolve, 10_000));
+          process.exit(0);
         }
-
-        // So we can just hang forever
-        logger.debug('[DAEMON RUN] Hanging for a bit - waiting for CLI to kill us because we are running outdated version of the code');
-        await new Promise(resolve => setTimeout(resolve, 10_000));
-        process.exit(0);
       }
 
       // Before wrecklessly overriting the daemon state file, we should check if we are the ones who own it

@@ -158,9 +158,12 @@ export async function isDaemonRunningCurrentlyInstalledHappyVersion(): Promise<b
     const packageJsonPath = join(projectPath(), 'package.json');
     const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
     const currentCliVersion = packageJson.version;
-    
+
+    // Import version utilities
+    const { compareVersionsIgnoringSuffix } = await import('@/utils/version');
+
     logger.debug(`[DAEMON CONTROL] Current CLI version: ${currentCliVersion}, Daemon started with version: ${state.startedWithCliVersion}`);
-    return currentCliVersion === state.startedWithCliVersion;
+    return compareVersionsIgnoringSuffix(currentCliVersion, state.startedWithCliVersion);
     
     // PREVIOUS IMPLEMENTATION - Keeping this commented in case we need it
     // Kirill does not understand how the upgrade of npm packages happen and whether 

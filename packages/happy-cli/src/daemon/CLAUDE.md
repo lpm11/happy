@@ -174,9 +174,31 @@ I do not like how
 - we loose track of children processes when daemon exits / restarts - we should write them to the same state file? At least the pids should be there for doctor & cleanup
 
 - caffeinate process is not tracked in state at all & might become runaway
-- caffeinate is also started by individual sesions - we should not do that for simpler cleanup 
+- caffeinate is also started by individual sesions - we should not do that for simpler cleanup
 
 - the port is not protected - lets encrypt something with a public portion of the secret key & send it as a signature along the rest of the unencrypted payload to the daemon - will make testing harder :/
+
+# Custom Security Features (custom_cli_with_security_options branch)
+
+The `custom_cli_with_security_options` branch implements a custom client build with enhanced security options:
+
+- **Custom version suffix**: Adds `-custom0` suffix to version string to distinguish custom builds from official releases
+- **Version comparison**: Ignores custom suffixes (`-customN`) during version mismatch detection, allowing version checks to work correctly across custom builds
+- **Disable daemon session spawning**: Optional setting to prevent the daemon from spawning new sessions via mobile/web app, while still allowing local terminal sessions
+- **Disable auto-update**: Optional setting to prevent automatic daemon restart when CLI version mismatch is detected, giving users control over when updates are applied
+
+These features are configured via the `security` field in `~/.happy/settings.json`:
+
+```json
+{
+  "security": {
+    "disableDaemonSessionSpawn": true,
+    "disableAutoUpdate": true
+  }
+}
+```
+
+For detailed documentation on configuration and behavior, see `docs/SECURITY_OPTIONS.md`.
 
 
 # Machine Sync Architecture - Separated Metadata & Daemon State
